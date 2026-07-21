@@ -12,6 +12,8 @@ dependencies:
   - pandas
   - networkx
   - matplotlib
+  - scikit-image
+  - trimesh
   - pytest
   - pip
   - pip:
