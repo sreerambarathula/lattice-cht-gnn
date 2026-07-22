@@ -56,6 +56,25 @@ pytest tests/test_foo.py::test_bar   # run a single test
 pip install -e .             # reinstall package after changing pyproject.toml
 ```
 
+## Known design-space constraints
+
+- Single gyroid unit cells have a porosity-dependent solid connectivity limit. Confirmed
+  via Module 2 meshing tests: porosity 0.7 (single 5mm unit cell) produces a fully
+  connected solid region; porosity 0.8 (same cell) splits into 2 disconnected solid
+  islands with no shared face - checkMesh-confirmed, not a meshing artifact. The actual
+  connectivity threshold between 0.7-0.8 has not been pinned down.
+- This matters for Module 4 (dataset generation): our originally planned porosity range
+  (0.7-0.9, set in Module 1's `MIN_POROSITY`/`MAX_POROSITY`) includes porosity values
+  that may produce physically disconnected solid regions at single-unit-cell block sizes
+  - which is invalid for conjugate heat transfer (a disconnected solid can't conduct heat
+  between its islands).
+- Before Module 4 generates the real training dataset, this needs a decision: either
+  (a) narrow the porosity range for single-cell blocks based on where the actual
+  connectivity threshold sits, or (b) use multi-unit-cell blocks (e.g. 2x2x2 or larger)
+  for higher porosities, which are more likely to stay globally connected even if a local
+  pinch point occurs. Not yet decided - flag this explicitly when Module 4 planning
+  starts.
+
 ## Architecture
 
 Source lives under `src/lattice_cht_gnn/` (src-layout, installed via `pyproject.toml` /
