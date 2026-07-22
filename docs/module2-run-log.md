@@ -83,17 +83,56 @@ porosity/block-size choice (for connectivity), with mesh-settings tuning (refine
 level, background resolution) as a secondary lever for skewness — rather than the other
 way around.
 
-## Commit / next-step question
+## Decision: CLAUDE.md flagged as a Module 4 constraint, first commit
 
-Nothing is committed yet on `feature/gyroid-meshing`. Options:
+Before deciding what to do about mesh settings, the porosity-connectivity finding above
+was written up as a new "## Known design-space constraints" section in `CLAUDE.md` — it
+overlaps Module 1's planned porosity range (0.7–0.9) and needs a decision before Module 4
+generates the real training dataset (narrow the range, or use multi-unit-cell blocks).
+Committed as `a277842`, on top of the pre-existing `a96c3d1` (which already held
+`cfd/mesh.py`, `tests/cfd/test_mesh.py`, and `docs/module2-meshing-plan.md` from an
+earlier auto-checkpoint).
 
-- **Commit as-is** (porosity=0.8 test case, with both flagged issues documented).
-- **Switch the test fixture to porosity=0.7** before committing, since it's both
-  topologically connected and passes checkMesh cleanly with zero settings changes —
-  arguably a more representative "this pipeline works" v1 case.
-- **Iterate on mesh quality settings** for the porosity=0.8 case specifically (bump
-  `surface_refinement_level`, shrink `background_cell_size_mm`), if there's a reason to
-  keep testing at 0.8 (e.g. matching Module 1's existing test fixture) rather than
-  switching porosity.
+## Decision: switch primary test to porosity=0.7, add a disconnected-case test
 
-Which would you like?
+Answering the "commit / next-step question" above: rather than iterate on mesh *settings*
+for the porosity=0.8 case, switched the test fixture itself —
+
+- `test_mesh_gyroid_case_produces_checked_solid_and_fluid_regions` now runs **porosity
+  0.7** as the primary "pipeline works end-to-end" case: connected, clean `checkMesh`
+  pass, zero settings changes needed. Now asserts `result.success is True` and
+  `n_connected_components == 1` per region, not just nonzero cell counts.
+- Added `test_mesh_single_cell_high_porosity_disconnected`, which runs **porosity 0.8**
+  and asserts the disconnection *as the expected outcome* — `result.success is False`,
+  solid region `n_connected_components > 1` — with a comment explaining this is a known
+  geometric limit of a single-unit-cell block (connectivity threshold somewhere between
+  0.7 and 0.8), not a bug, and that it's exactly the constraint flagged in CLAUDE.md for
+  Module 4 porosity/block-size decisions.
+
+This required one source change to `cfd/mesh.py`: `RegionCheckResult` gained a
+`n_connected_components` field, parsed from checkMesh's `Number of regions:` line, and
+`mesh_ok` now requires it to equal 1. Previously `mesh_ok` only reflected checkMesh's own
+`Mesh OK.` line — but checkMesh treats a disconnected mesh as a *warning*, not a failure,
+and still prints `Mesh OK.` for it. A disconnected solid is invalid for CHT regardless of
+what checkMesh's own pass criteria say, so our success criteria is now stricter than
+checkMesh's.
+
+Committed as `33aed3e`, together with `docs/module2-run-log.md` (this file) which had
+been untracked until now.
+
+**Current state**: working tree clean, all 5 tests pass (`pytest -v`). Commit history on
+`feature/gyroid-meshing`:
+
+```
+33aed3e test: switch primary meshing test to connected porosity=0.7, add disconnected-case test
+a277842 docs: flag porosity-dependent solid connectivity as a Module 4 design constraint
+a96c3d1 wip: module 2 meshing plan in progress
+```
+
+## Open question
+
+Module 2's v1 scope (blockMesh → snappyHexMesh → splitMeshRegions → checkMesh, with an
+honest, checkMesh-verified porosity=0.7 pass and a documented porosity=0.8 failure mode)
+is functionally done. Nothing further is planned unless you want to: (a) iterate on mesh
+quality settings for the 0.8 case anyway, (b) pin down the actual 0.7–0.8 connectivity
+threshold more precisely, or (c) move on to Module 3 (case setup / BCs). Let me know which.
