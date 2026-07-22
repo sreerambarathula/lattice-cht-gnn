@@ -34,6 +34,17 @@ conda env update -f environment.yml --prune
 OpenFOAM itself is not a conda dependency — it must be installed/sourced separately (e.g. via the system package or
 an OpenFOAM Docker image) and its environment (`etc/bashrc`) sourced before running any CFD dataset generation code.
 
+### This Codespace
+
+OpenFOAM 14 is installed here (`source /opt/openfoam14/etc/bashrc`, already added to `~/.bashrc`), so it's sourced
+automatically in new shells.
+
+The native Claude Code installer (`curl install.sh`) fails during auth in this Codespace — connection attempts time
+out (`ETIMEDOUT`) against a different domain each retry (`api.anthropic.com`, `platform.claude.com`, `claude.ai`).
+`npm install -g @anthropic-ai/claude-code` works fine instead. While diagnosing this we also applied an
+`/etc/gai.conf` IPv4-preference fix, but the npm install turned out to be what actually fixed it — worth revisiting
+that fix (or dropping it) if native install issues resurface.
+
 ## Common commands
 
 Run from the repo root with the `lattice-cht-gnn` conda env active.
