@@ -58,6 +58,7 @@ class RegionCheckResult:
     n_cells: int
     max_non_orthogonality: float
     max_skewness: float
+    n_connected_components: int
     mesh_ok: bool
     n_failed_checks: int
 
@@ -262,6 +263,7 @@ _NON_ORTHO_RE = re.compile(r"Mesh non-orthogonality Max:\s*([\d.eE+-]+)\s*averag
 _SKEWNESS_RE = re.compile(r"Max skewness\s*=\s*([\d.eE+-]+)")
 _CELLS_RE = re.compile(r"^\s*cells:\s*(\d+)", re.MULTILINE)
 _FAILED_CHECKS_RE = re.compile(r"Failed (\d+) mesh checks")
+_N_REGIONS_RE = re.compile(r"Number of regions:\s*(\d+)")
 
 
 def _parse_check_mesh(region: str, output: str) -> RegionCheckResult:
@@ -269,25 +271,35 @@ def _parse_check_mesh(region: str, output: str) -> RegionCheckResult:
     non_ortho_match = _NON_ORTHO_RE.search(output)
     skewness_match = _SKEWNESS_RE.search(output)
     failed_match = _FAILED_CHECKS_RE.search(output)
-    mesh_ok = "Mesh OK." in output
+    n_regions_match = _N_REGIONS_RE.search(output)
 
-    if not (cells_match and non_ortho_match and skewness_match):
+    if not (cells_match and non_ortho_match and skewness_match and n_regions_match):
         msg = f"could not parse checkMesh output for region '{region}'"
         logger.error("FAILED: %s", msg)
         raise MeshGenerationError(msg)
+
+    n_connected_components = int(n_regions_match.group(1))
+    # checkMesh itself only *warns* ("*Number of regions: N") on a multi-region mesh and
+    # still prints "Mesh OK." - it treats topological connectivity as informational, not
+    # a quality failure. For a CHT region that's not good enough: a solid split into
+    # disconnected islands can't conduct heat between them, so we fold connectivity into
+    # our own mesh_ok on top of checkMesh's verdict.
+    mesh_ok = "Mesh OK." in output and n_connected_components == 1
 
     result = RegionCheckResult(
         region=region,
         n_cells=int(cells_match.group(1)),
         max_non_orthogonality=float(non_ortho_match.group(1)),
         max_skewness=float(skewness_match.group(1)),
+        n_connected_components=n_connected_components,
         mesh_ok=mesh_ok,
         n_failed_checks=int(failed_match.group(1)) if failed_match else 0,
     )
     logger.info(
-        "checkMesh region=%s: cells=%d max_non_orthogonality=%.3f max_skewness=%.3f mesh_ok=%s",
+        "checkMesh region=%s: cells=%d max_non_orthogonality=%.3f max_skewness=%.3f "
+        "n_connected_components=%d mesh_ok=%s",
         result.region, result.n_cells, result.max_non_orthogonality,
-        result.max_skewness, result.mesh_ok,
+        result.max_skewness, result.n_connected_components, result.mesh_ok,
     )
     return result
 
