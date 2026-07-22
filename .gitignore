@@ -30,3 +30,4 @@ data/
 
 # Dev/QA script output
 scripts/output/
+oryx-build-commands.txt
